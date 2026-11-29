@@ -105,10 +105,13 @@ client-identifying terms, so scenario prompts and examples stay generic. The
 term list itself is **not** in the repo — a curated list of client names would
 be the disclosure. Put it in `.githooks/client-terms.local` (gitignored), one
 regex per line; without that file the term check is inactive and the hook says
-so. The hook is enabled automatically by `npm install`; to enable it by hand:
+so. Enable the hook once per clone with `npm run hooks`, which runs:
 
 ```bash
 git config core.hooksPath .githooks
 ```
+
+It is deliberately not a `prepare` script: npm asks everyone who installs the
+published package to approve install scripts.
 
 A deliberate exception for one commit: `ALLOW_SENSITIVE=1 git commit ...`

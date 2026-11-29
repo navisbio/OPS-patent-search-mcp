@@ -15,6 +15,10 @@ for (const file of ['manifest.json', '.claude-plugin/plugin.json', 'package-lock
   assert.equal(read(file).version, pkg.version, `Version mismatch in ${file}`);
 }
 assert.equal(read('package-lock.json').packages[''].version, pkg.version);
+// npm asks users to approve install scripts of a published package; ship none.
+for (const lifecycle of ['preinstall', 'install', 'postinstall', 'prepare']) {
+  assert.ok(!pkg.scripts?.[lifecycle], `package.json must not define a "${lifecycle}" script`);
+}
 const expected = manifest.tools.map(t => t.name).sort();
 assert.equal(expected.length, 9);
 

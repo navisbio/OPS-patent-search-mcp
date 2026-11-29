@@ -13,7 +13,7 @@
   ],
   "scripts": {
     "build": "tsc",
-    "prepare": "git config core.hooksPath .githooks || true",
+    "hooks": "git config core.hooksPath .githooks",
     "bundle": "node build-bundle.mjs",
     "prepublishOnly": "tsc",
     "start": "node dist/index.js",
