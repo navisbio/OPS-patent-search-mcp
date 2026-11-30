@@ -9,11 +9,7 @@ EPO CQL (Common Query Language) is the query language used by `search_patents`. 
 | `ti` | Title only | `ti="gene therapy"` |
 | `ab` | Abstract only | `ab="CRISPR"` |
 | `ta` | Title + Abstract (recommended for concept search) | `ta="checkpoint inhibitor"` |
-| `claims` | Claims text only | `claims="pharmaceutical composition"` |
-| `desc` | Description text only | `desc="embodiment"` |
-| `ftxt` | Full text (claims + description) | `ftxt="SEQ ID NO"` |
-| `extftxt` | Full text + title + abstract | `extftxt="kinase inhibitor"` |
-| `txt` | Title + abstract + inventor + applicant (NOT full text) | `txt="Novartis CRISPR"` |
+| `txt` | All text: title, abstract, applicant and inventor names, plus claims and description where OPS holds full text | `txt="SEQ ID NO"` |
 | `cl` | IPC + CPC classification combined | `cl="C07K16"` |
 | `in` | Inventor name | `in="Doudna"` |
 | `pa` | Applicant / assignee | `pa="ROCHE*"` |
@@ -35,6 +31,7 @@ EPO CQL (Common Query Language) is the query language used by `search_patents`. 
 | `=` | Equals / contains | Standard comparison |
 | `>=` / `<=` | Date comparisons | For `pd` field |
 | `within` | Date range | `pd within "20200101,20231231"` |
+| `prox/distance<=n` | Two terms within n words | `txt=kinase prox/distance<=10 txt=inhibitor` |
 
 ## Wildcards and Phrases
 
@@ -42,6 +39,14 @@ EPO CQL (Common Query Language) is the query language used by `search_patents`. 
 - **Phrase search**: `ti="gene therapy"` (double quotes)
 - **No left truncation**: `*kinase` is NOT supported
 - **No single-character wildcard**: `?` is NOT supported
+
+## Proximity
+
+`prox/distance<=n` needs one term or phrase on each side. With an OR group on either side, OPS returns too few results without an error, so expand the groups into pairs:
+
+```
+(txt=kinase prox/distance<=10 txt=inhibitor) OR (txt=kinase prox/distance<=10 txt=antagonist)
+```
 
 ## Parentheses for Grouping
 
@@ -110,22 +115,22 @@ pd>=2020 AND pd<=2023
 | `G01N33/` | Immunoassays / biospecific binding assays |
 | `G16B` | Bioinformatics |
 
+## Counts
+
+OPS returns one publication per patent family (DOCDB simple family), so a result count is a family count. Each result carries its family id. Adding `pn=EP` (or `pn=US`, `pn=WO`) counts families with a matching publication from that office and shows that member.
+
 ## Tips
 
 1. **Start with `ta=`** (title + abstract) for concept searches — it's the best balance of precision and recall
-2. **Use `ftxt=`** (full text = claims + description) only when `ta=` misses relevant results — full text search is slower and noisier
-3. **Use `claims=`** to search only within claims text — useful for FTO analysis where claimed scope matters most
-4. **`txt=` is NOT full text** — it searches title + abstract + inventor + applicant names. Use `ftxt=` or `extftxt=` for true full text
+2. **Use `txt=`** when `ta=` misses relevant results. It also searches claims and description, so it finds documents that mention a concept only in passing; expect many more hits and more noise
+3. **There is no claims-only index.** OPS rejects `claims=`, `desc=`, `ftxt=` and `extftxt=` as invalid index names. To check claimed scope, use `search_in_patent_text` with `section_filter` set to claims
 
-## CQL Full-Text Field Limitations
+## Full Text in CQL
 
-**Important:** The full-text CQL fields (`claims=`, `desc=`, `ftxt=`, `extftxt=`) have significant limitations:
+- `txt=` supports phrases, `*` right truncation and `prox/distance<=n`
+- Claims and description are matched only where OPS holds full text (EP, WO and US among others), so `txt=` recall varies by office
 
-- They work for **simple single terms** (`claims="antibody"`) but **phrase searches are unreliable** (`claims="clinical trial"` often returns 0 results even when claims contain that phrase)
-- **Wildcards are not supported** on full-text fields — `claims="pharmacokinetic*"` will error
-- Coverage is limited to **EP, WO, and some US patents** — other jurisdictions have no full text indexed
-
-**Recommended approach:** Use `ta=` for initial CQL filtering, then use `search_in_patent_text` for post-retrieval keyword searching within claims and description. This two-step approach is more reliable than CQL full-text fields.
+**Recommended approach:** Use `ta=` or `txt=` for CQL filtering, then use `search_in_patent_text` to read the matching passages in specific patents.
 3. **Applicant names vary**: Use wildcards (`pa="ROCHE*"`) to catch variants (Roche, Roche Holding AG, F. Hoffmann-La Roche)
 4. **Classification precision**: `ic="C07K16/"` catches all antibody subclasses; `ic="C07K16/28"` is specific to antibodies against receptors
 5. **Date filtering**: Prefer `published_after`/`published_before` parameters over CQL `pd=` — they handle edge cases automatically

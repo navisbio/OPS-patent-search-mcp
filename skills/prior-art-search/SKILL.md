@@ -59,8 +59,8 @@ Construct 2-4 CQL queries of decreasing specificity:
 ### Query construction rules
 
 - Use `ta=` (title + abstract) for concept searches — broader than `ti=` alone
-- **Do NOT rely on `claims=` or `ftxt=` for phrase-level filtering** — these CQL full-text fields are unreliable for phrases and don't support wildcards. Use `ta=` for CQL filtering, then `search_in_patent_text` for full-text keyword search in specific patents.
-- Wildcards: `*` for right truncation only (`antibod*` matches antibody, antibodies) — only works on `ta=`, `ti=`, `ab=`, `pa=`, `in=` fields, NOT on full-text or classification fields
+- **Full text is `txt=` only.** OPS rejects `claims=`, `desc=`, `ftxt=` and `extftxt=`. `txt=` searches title, abstract, names, claims and description, so use it when `ta=` misses prior art that discloses a concept only in the description. Then use `search_in_patent_text` to read the passage.
+- Wildcards: `*` for right truncation only (`antibod*` matches antibody, antibodies) — works on `ta=`, `ti=`, `ab=`, `txt=`, `pa=`, `in=` fields, NOT on classification fields
 - Phrases: double quotes (`ta="bispecific antibody"`)
 - Operators: `AND`, `OR`, `NOT` — MUST be uppercase
 - Applicant search: use wildcards (`pa="ROCHE*"` catches Roche, Roche Holding, etc.)

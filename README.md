@@ -75,7 +75,7 @@ ta="antibody drug conjugate" AND pa="Roche*"
 ct="EP3750919"
 ```
 
-> Full-text fields (`claims`, `desc`, `ftxt`) are unreliable for phrase searches and don't support wildcards. Use `ta=` for CQL filtering, then `search_in_patent_text` for keyword analysis within specific patents.
+> `txt=` is the only CQL index that reaches claims and description text; OPS rejects `claims=`, `desc=`, `ftxt=` and `extftxt=`. `txt=` accepts `*` truncation and `prox/distance<=n`, but it is noisy. Use `ta=` for precise filtering, then `search_in_patent_text` to check how a specific patent uses a term. OPS returns one publication per patent family, so `totalCount` counts families.
 
 ## Examples
 

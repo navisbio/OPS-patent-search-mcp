@@ -67,7 +67,7 @@ search_patents(query='pa="DAIICHI*" AND ta="antibody drug conjugate"', count_onl
 search_patents(query='ic="A61K47/68" AND ta="topoisomerase"', count_only=true)
 ```
 
-**For FTO, what matters is what's claimed, not what's described.** However, CQL full-text fields (`claims=`, `ftxt=`) are unreliable for phrase searches and don't support wildcards. Use `ta=` for CQL queries, then `search_in_patent_text` to search within claims of specific patents. Note: `cl=` searches IPC+CPC classification, NOT claims text.
+**For FTO, what matters is what's claimed, not what's described.** OPS has no claims-only index: it rejects `claims=` and `ftxt=`. `txt=` searches claims and description together, so a `txt=` hit may come only from the description. Use `ta=` or `txt=` to find candidates, then `search_in_patent_text` with `section_filter` set to claims to check what each one claims. Note: `cl=` searches IPC+CPC classification, NOT claims text.
 
 Focus on patents published in the last 20 years (patents expire ~20 years from filing).
 
