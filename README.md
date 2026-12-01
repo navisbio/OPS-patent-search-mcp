@@ -17,7 +17,7 @@ For exhaustive patent landscape analysis, systematic FTO assessments, or large-s
 | `search_in_patent_text` | Keyword search within claims + description. Returns snippets with paragraph indexes for targeted reading. |
 | `search_and_filter_fulltext` | Search, then keep only the hits whose claims or description actually contain your terms. One call instead of a search plus one full-text call per hit. |
 | `get_patent_family` | INPADOC patent family members across jurisdictions. |
-| `get_patent_legal_status` | Grant, opposition, lapse and withdrawal events, with a qualified status summary. Verify current rights with the relevant register. |
+| `get_patent_legal_status` | Grant, opposition, lapse and withdrawal events, with a qualified status summary. For EP numbers, adds the EP Register status, each examination and opposition step with dispatch and reply dates, and a link to the Register's document list. The examination correspondence itself is not in OPS. |
 | `get_patent_citations` | Backward citations (prior art) split into patent and non-patent literature. |
 
 ## Setup

@@ -1,14 +1,54 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { EpoClient, OpsApiError, isOpsInterruption } from "../epo-client.js";
-import { parseLegalEvents, type LegalEvent } from "../parsers.js";
+import { parseLegalEvents, parseRegister, type LegalEvent, type RegisterData } from "../parsers.js";
 import { createHelpers } from "../helpers.js";
 import { normaliseDocNumber } from "../fallback.js";
 import { isGrantEvent, isRefusalEvent, isSpcEvent, summarizeLegalStatus } from "../legal.js";
 import { documentNumberParam, inputFormatParam } from "./params.js";
 
+const DOCUMENTS_NOTE =
+  "Examination correspondence (examiner's objections, applicant's replies, amended claims) is not available via OPS. " +
+  "Its documents are listed at documentsUrl in the European Patent Register; reading them requires a browser or web access.";
+
+/** EP publication number in epodoc form (EP2170959) from epodoc or docdb input; null for other countries. */
+export function registerNumber(documentNumber: string): string | null {
+  const m = documentNumber.trim().toUpperCase().match(/^EP[.\s]?(\d{5,})/);
+  return m ? `EP${m[1]}` : null;
+}
+
+/** Once legal events are ready, wait at most this long for the Register so it never slows the tool much. */
+const REGISTER_EXTRA_WAIT_MS = 10_000;
+
+function withRegisterDeadline(p: Promise<RegisterResult>, epNumber: string): Promise<RegisterResult> {
+  let timer: ReturnType<typeof setTimeout>;
+  const timeout = new Promise<RegisterResult>((resolve) => {
+    timer = setTimeout(() => resolve({ lookedUp: epNumber, documentsNote: DOCUMENTS_NOTE,
+      unavailable: "EP Register lookup timed out; retry for prosecution data." }), REGISTER_EXTRA_WAIT_MS);
+  });
+  return Promise.race([p, timeout]).finally(() => clearTimeout(timer));
+}
+
+type RegisterResult =
+  | (RegisterData & { lookedUp: string; documentsNote: string })
+  | { lookedUp: string; unavailable: string; documentsNote: string };
+
 export function registerGetPatentLegalStatus(server: McpServer, client: EpoClient) {
   const { errorResult, jsonResult } = createHelpers(client);
+
+  async function fetchRegister(epNumber: string): Promise<RegisterResult> {
+    const base = { lookedUp: epNumber, documentsNote: DOCUMENTS_NOTE };
+    try {
+      const parsed = parseRegister(await client.getRegister(epNumber));
+      return parsed ? { ...base, ...parsed } : { ...base, unavailable: "The EP Register returned no record for this number." };
+    } catch (e) {
+      const reason =
+        e instanceof OpsApiError && e.status === 404 ? "No EP Register record found for this number."
+        : isOpsInterruption(e) ? "EP Register lookup was rate-limited or deferred by OPS; retry later for prosecution data."
+        : `EP Register lookup failed: ${e instanceof Error ? e.message : String(e)}`;
+      return { ...base, unavailable: reason };
+    }
+  }
 
 server.registerTool(
   "get_patent_legal_status",
@@ -31,7 +71,17 @@ Returns a statusSummary object with:
 - activeStates: EP contracting state codes where annual fees are paid (from PGFP events, e.g. ["FR","GB","NL"])
 - spcOrPteDetails: free text with SPC/PTE duration or details when available
 
-Plus the full list of raw legal events. Each event now includes refCountryCode (contracting state), effectiveDate, freeText, and yearOfFeePayment when available from the OPS data.`,
+Plus the full list of raw legal events. Each event now includes refCountryCode (contracting state), effectiveDate, freeText, and yearOfFeePayment when available from the OPS data.
+
+For EP numbers, a register object adds EP Register data (OPS register service):
+- currentStatus: the EPO Register's procedural status of the EP application/patent, e.g. "No opposition filed within time limit", "Patent revoked", "The application is deemed to be withdrawn". It describes the stage of the EPO procedure, not whether the patent is in force in a given country: after grant, rights are national — use lapsedStates/activeStates and the legal events for that.
+- prosecution: examination, opposition and appeal steps in date order, with dates such as dispatch and reply, e.g. each communication from the examining division (EXRE), oral proceedings (ORAL), intention to grant (IGRA), its disapproval (IGRE), opposition observations (OBSO), rejection of opposition (REJO)
+- examinationCommunications: number of examining-division communications before grant or withdrawal
+The legal events record only the first examination report; the register lists every round and the applicant's reply dates.
+
+NOT AVAILABLE through OPS: the content of examination correspondence — the examiner's objections, the applicant's replies and amended claims. These are documents in the "All documents" tab of the European Patent Register; register.documentsUrl links to that page for the application (reading it requires a browser or web access). Do not infer the substance of objections from the step list.
+
+For non-EP numbers no register lookup is made; pass the EP family member (see get_patent_family) for EP prosecution data.`,
     inputSchema: {
       document_number: documentNumberParam.describe('Patent publication number, e.g. "EP1000000" or "US10000000"'),
       input_format: inputFormatParam,
@@ -43,12 +93,21 @@ Plus the full list of raw legal events. Each event now includes refCountryCode (
         .boolean()
         .default(false)
         .describe("When true, collapse repetitive events (e.g. annual PGFP fee payments per state) into summaries. Useful for patents with 100+ events."),
+      include_register: z
+        .boolean()
+        .default(true)
+        .describe("For EP numbers, add EP Register status and prosecution steps (one extra OPS request). Ignored for other countries."),
     },
     annotations: { readOnlyHint: true },
   },
-  async ({ document_number, input_format, event_types, condensed }) => {
+  async ({ document_number, input_format, event_types, condensed, include_register }) => {
     client.startToolCall();
     try {
+      // The Register request runs alongside the legal-events request and never
+      // fails the tool: legal events are returned even when the Register is unavailable.
+      const epNumber = include_register === false ? null : registerNumber(document_number);
+      const registerPromise = epNumber ? fetchRegister(epNumber) : null;
+
       // Same epodoc gap as the family endpoint: some US publications resolve
       // only in docdb format with a kind code.
       let raw: string;
@@ -131,6 +190,7 @@ Plus the full list of raw legal events. Each event now includes refCountryCode (
         statusSummary,
         totalEvents: events.length,
         filteredEvents: filteredEvents.length,
+        ...(registerPromise && { register: await withRegisterDeadline(registerPromise, epNumber!) }),
         legalEvents: filteredEvents,
       }, { grounding: true });
     } catch (e) {

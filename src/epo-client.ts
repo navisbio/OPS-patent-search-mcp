@@ -493,4 +493,11 @@ export class EpoClient {
     );
   }
 
+  /** EP Register status and procedural steps for an EP publication in epodoc format (e.g. EP2170959). */
+  async getRegister(epPublication: string): Promise<string> {
+    return this.request(
+      `/register/publication/epodoc/${encodeURIComponent(epPublication)}/biblio,procedural-steps`
+    );
+  }
+
 }
