@@ -668,6 +668,110 @@ export function parseLegalEvents(json: string): LegalEvent[] {
   return [];
 }
 
+/* ---------- EP Register (OPS register service) ---------- */
+
+export interface ProceduralStep {
+  /** Register step code, e.g. EXRE (examining-division communication), ORAL, IGRA, OBSO, REJO */
+  code: string;
+  description: string;
+  /** Procedure phase reported by the Register: examination, opposition, appeal, ... */
+  phase?: string;
+  /** Date type → YYYYMMDD, e.g. { dispatch: "20100602", reply: "20101209" } */
+  dates: Record<string, string>;
+  /** Reply period set by the office, e.g. "6 months" */
+  timeLimit?: string;
+  /** Additional step text, e.g. the reason for a deemed withdrawal */
+  detail?: string;
+}
+
+export interface RegisterData {
+  /** EP application number, e.g. "EP08768485" — the Register website is keyed by it */
+  applicationNumber?: string;
+  /** Register "All documents" page for this application (examination correspondence lives there, not in OPS) */
+  documentsUrl?: string;
+  /** EPO Register status of the EP application or patent, e.g. "No opposition filed within time limit" */
+  currentStatus?: string;
+  /** Examination, opposition and appeal steps in date order (fees, PCT and extension steps omitted) */
+  prosecution: ProceduralStep[];
+  /** Number of examining-division communications (EXRE) */
+  examinationCommunications: number;
+}
+
+// Phases that hold fee payments and PCT bookkeeping rather than prosecution.
+const SKIPPED_PHASES = new Set(["undefined", "entry-regional-phase", "international-examination", "international-search"]);
+// Steps without prosecution content: extension states, procedure language, searching authority.
+const SKIPPED_STEP_CODES = new Set(["EXPT", "PROL", "ISAT", "RFEE"]);
+
+function stepDateKey(type: string): string {
+  return type.toLowerCase().replace(/^date_of_/, "").replace(/^date_/, "");
+}
+
+export function parseRegister(json: string): RegisterData | null {
+  const data = JSON.parse(json);
+  const doc = asArray(
+    data?.["ops:world-patent-data"]?.["ops:register-search"]?.["reg:register-documents"]?.["reg:register-document"]
+  )[0];
+  if (!doc) return null;
+
+  const status =
+    extractText(asArray(doc?.["reg:ep-patent-statuses"]?.["reg:ep-patent-status"])[0]) ||
+    (doc?.["@status"] as string | undefined) ||
+    undefined;
+
+  const epApp = asArray(doc?.["reg:bibliographic-data"]?.["reg:application-reference"])
+    .map((r: any) => r?.["reg:document-id"])
+    .find((id: any) => extractText(id?.["reg:country"]) === "EP");
+  const appDigits = extractText(epApp?.["reg:doc-number"]);
+  const applicationNumber = appDigits ? `EP${appDigits}` : undefined;
+
+  const prosecution: ProceduralStep[] = [];
+  for (const step of asArray(doc?.["reg:procedural-data"]?.["reg:procedural-step"])) {
+    const code = extractText(step?.["reg:procedural-step-code"]);
+    const phase = (step?.["@procedure-step-phase"] as string | undefined) || undefined;
+    if (!code || SKIPPED_STEP_CODES.has(code) || (phase && SKIPPED_PHASES.has(phase))) continue;
+
+    const texts = asArray(step?.["reg:procedural-step-text"]);
+    const description =
+      extractText(texts.find((t: any) => t?.["@step-text-type"] === "STEP_DESCRIPTION")) || code;
+    const detail = texts
+      .filter((t: any) => t?.["@step-text-type"] !== "STEP_DESCRIPTION")
+      .map((t: any) => extractText(t).trim())
+      .filter(Boolean)
+      .join("; ");
+
+    const dates: Record<string, string> = {};
+    for (const d of asArray(step?.["reg:procedural-step-date"])) {
+      const type = d?.["@step-date-type"] as string | undefined;
+      const value = extractText(d?.["reg:date"]);
+      if (type && value) dates[stepDateKey(type)] = value;
+    }
+
+    const limit = step?.["reg:time-limit"];
+    const months = limit ? parseInt(extractText(limit).replace(/\D/g, ""), 10) : NaN;
+    const unit = (limit?.["@time-limit-unit"] as string | undefined) ?? "months";
+
+    const parsed: ProceduralStep = { code, description, dates };
+    if (phase) parsed.phase = phase;
+    if (!Number.isNaN(months)) parsed.timeLimit = `${months} ${months === 1 ? unit.replace(/s$/, "") : unit}`;
+    if (detail) parsed.detail = detail;
+    prosecution.push(parsed);
+  }
+
+  // The Register lists steps grouped by type; order them by their earliest date.
+  const earliest = (s: ProceduralStep) => Object.values(s.dates).sort()[0] ?? "99999999";
+  prosecution.sort((a, b) => earliest(a).localeCompare(earliest(b)));
+
+  return {
+    ...(applicationNumber && {
+      applicationNumber,
+      documentsUrl: `https://register.epo.org/application?number=${applicationNumber}&tab=doclist&lng=en`,
+    }),
+    ...(status && { currentStatus: status }),
+    prosecution,
+    examinationCommunications: prosecution.filter((s) => s.code === "EXRE").length,
+  };
+}
+
 /* ---------- citations ---------- */
 
 export interface PatentCitation {
