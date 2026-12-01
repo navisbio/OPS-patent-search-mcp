@@ -25,6 +25,9 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PLUGIN_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+# The evaluator must not run the user's own hooks: plugin hooks that record
+# sessions have stalled headless runs after the final answer.
+ISOLATED_SETTINGS='{"disableAllHooks":true}'
 ENV_FILE="$PLUGIN_DIR/.env"
 CATALOG="$SCRIPT_DIR/scenarios.json"
 OUTPUT_DIR="$SCRIPT_DIR/results/$(date +%Y%m%d_%H%M%S)${SMOKETEST_MODEL:+_$SMOKETEST_MODEL}"
@@ -152,7 +155,7 @@ while IFS='|' read -r -u 3 name suite max_turns max_budget prompt_b64; do
   echo "  [1/3] Running task..."
   task_ok=0
   for attempt in 1 2; do
-    if CLAUDECODE= claude -p "$prompt" \
+    if CLAUDECODE= claude --settings "$ISOLATED_SETTINGS" -p "$prompt" \
         --plugin-dir "$PLUGIN_DIR" --allowedTools "$ALLOWED_TOOLS" --output-format stream-json \
         --session-id "$SESSION_ID" "${MODEL_FLAGS[@]}" "${LIMIT_FLAGS[@]}" --verbose < /dev/null > "$task_stream" 2>&1; then
       if grep -q '"stop_reason":"refusal"' "$task_stream" && [[ "$attempt" == "1" ]]; then
@@ -181,7 +184,7 @@ while IFS='|' read -r -u 3 name suite max_turns max_budget prompt_b64; do
   # ── Message 2: grounding check ───────────────────────────────────────────
   hallu_stream="$OUTPUT_DIR/${name}.hallucination.stream.jsonl"
   echo "  [2/3] Grounding check..."
-  if CLAUDECODE= claude -p "$HALLUCINATION_CHECK_PROMPT" --resume "$SESSION_ID" \
+  if CLAUDECODE= claude --settings "$ISOLATED_SETTINGS" -p "$HALLUCINATION_CHECK_PROMPT" --resume "$SESSION_ID" \
       --plugin-dir "$PLUGIN_DIR" --allowedTools "$ALLOWED_TOOLS" --output-format stream-json \
       "${MODEL_FLAGS[@]}" --verbose < /dev/null > "$hallu_stream" 2>&1; then
     extract_text "$hallu_stream" "$OUTPUT_DIR/${name}.hallucination.txt" "$OUTPUT_DIR/${name}.hallucination.json"
@@ -197,7 +200,7 @@ while IFS='|' read -r -u 3 name suite max_turns max_budget prompt_b64; do
   fi
   feedback_stream="$OUTPUT_DIR/${name}.feedback.stream.jsonl"
   echo "  [3/3] Collecting critique..."
-  if CLAUDECODE= claude -p "$FOLLOWUP_PROMPT" --resume "$SESSION_ID" --output-format stream-json \
+  if CLAUDECODE= claude --settings "$ISOLATED_SETTINGS" -p "$FOLLOWUP_PROMPT" --resume "$SESSION_ID" --output-format stream-json \
       "${MODEL_FLAGS[@]}" --max-turns 1 --verbose < /dev/null > "$feedback_stream" 2>&1; then
     extract_text "$feedback_stream" "$OUTPUT_DIR/${name}.feedback.txt" "$OUTPUT_DIR/${name}.feedback.json"
     echo "  collected ($(wc -c < "$OUTPUT_DIR/${name}.feedback.txt" | tr -d ' ') bytes)"

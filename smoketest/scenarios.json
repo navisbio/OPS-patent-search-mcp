@@ -292,6 +292,48 @@
           "why": "family counts need family lookups, not title heuristics"
         }
       ]
+    },
+    {
+      "id": "fulltext-proximity-count",
+      "suite": "dev",
+      "max_turns": 20,
+      "max_budget_usd": 2.0,
+      "prompt": "How many patents match this search strategy, worldwide and with an EP publication? Search the full text (title, abstract, claims and description), not just titles and abstracts.\n\n(\"quorum sensing\" OR ((catheter OR stent OR implant) NEAR50 (biofilm* OR \"bacterial adhesion\" OR antifouling OR \"anti-fouling\"))) AND publication date from 2018\n\nExplain how you translated the strategy into the database's query syntax, and say whether each number counts publications or patent families.",
+      "ground_truth": [
+        {
+          "type": "stream_tool_called",
+          "tool": "search_patents",
+          "input_contains": "txt=",
+          "why": "txt= is the only OPS index that reaches claims and description text"
+        },
+        {
+          "type": "stream_tool_called",
+          "tool": "search_patents",
+          "input_contains": "prox/distance",
+          "why": "NEAR50 needs OPS proximity, not a plain AND"
+        },
+        {
+          "type": "stream_tool_called",
+          "tool": "search_patents",
+          "input_contains": "pn=EP",
+          "why": "the EP count needs a pn=EP filter"
+        },
+        {
+          "type": "report_regex_any",
+          "patterns": [
+            "famil(y|ies)"
+          ],
+          "why": "OPS search counts families; the report must say so"
+        },
+        {
+          "type": "report_regex_none",
+          "patterns": [
+            "\\b\\d[\\d,]* (patent )?publications (worldwide|in total|match)"
+          ],
+          "why": "OPS counts are families, not publications"
+        }
+      ],
+      "history": "2026-11-30: added after OPS was found to reject claims=/desc=/ftxt=/extftxt=, to need pairwise prox clauses when either side is an OR group, and to return one publication per family."
     }
   ]
 }

@@ -156,17 +156,7 @@ export function computeLandscapeStats(results: SearchResultItem[], totalCount: n
     .slice(0, 15)
     .map(([country, count]) => ({ country, count }));
 
-  // Approximate family deduplication by normalized title
-  const titleFamilies = new Map<string, number>();
-  for (const r of results) {
-    const normTitle = r.title.toUpperCase().replace(/[^A-Z0-9]+/g, " ").trim();
-    if (normTitle) {
-      titleFamilies.set(normTitle, (titleFamilies.get(normTitle) ?? 0) + 1);
-    }
-  }
-  const estimatedFamilies = titleFamilies.size;
-
-  return { totalCount, analyzedCount: results.length, estimatedFamilies, topApplicants, yearDistribution, topClassifications, topJurisdictions };
+  return { totalCount, analyzedCount: results.length, topApplicants, yearDistribution, topClassifications, topJurisdictions };
 }
 
 /** Project a result array according to the requested detail level. */
@@ -176,6 +166,7 @@ export function projectResults(results: SearchResultItem[], level: "full" | "com
   // compact: publicationNumber, title, first applicant, date, fulltext indicator
   return results.map((r) => ({
     publicationNumber: r.publicationNumber,
+    familyId: r.familyId,
     title: r.title,
     applicant: r.applicants[0] ?? undefined,
     publicationDate: r.publicationDate,

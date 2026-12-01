@@ -63,6 +63,8 @@ function pickDocId(refs: any, preferredType = "epodoc"): DocId | null {
 export interface SearchResultItem {
   publicationNumber: string;
   kindCode?: string;
+  /** DOCDB simple-family id. OPS search returns one publication per family. */
+  familyId?: string;
   title: string;
   applicants: string[];
   inventors: string[];
@@ -158,6 +160,7 @@ export function parseSearchResults(json: string): {
     results.push({
       publicationNumber: pubNum,
       kindCode: kind || undefined,
+      familyId: exDoc?.["@family-id"] ? String(exDoc["@family-id"]) : undefined,
       title,
       applicants: applicants.filter(Boolean),
       inventors: inventors.filter(Boolean),

@@ -18,8 +18,8 @@ IMPORTANT — LEGAL: All patent data presented to the user (publication numbers,
 Read first:
 - Result order: OPS returns publications newest first. There is no relevance or citation ranking and no sort parameter, so "top N results" means the N most recent publications. To reach foundational patents, filter by applicant, inventor or date range instead.
 - Word boundaries: Hyphens and punctuation act as word boundaries in CQL. ta="PD-1" matches "PD-1" but NOT "PD1". Use OR for variants: ta="PD-1" OR ta="PD1". Similarly, ta="IL-6" won't match "IL6". The same applies to applicant names: pa="BRISTOL-MYERS*" and pa="BRISTOL MYERS*" are different queries.
-- Recall: title/abstract (ta=) text is short and varies by office, so requiring 3+ terms to co-occur under-recalls badly; a landscape built on one ta= AND query missed every major LNP filer in one test. Cross-check with a classification query (ic=/cpc=) before concluding an applicant is inactive.
-- Counts: totalCount is OPS's publication count (every family member and A/B stage). It is not a family count, and count_only and a full retrieval of the same query can differ by a few records.
+- Recall: title/abstract (ta=) text is short and varies by office, so requiring 3+ terms to co-occur under-recalls badly; a landscape built on one ta= AND query missed every major LNP filer in one test. Cross-check with a classification query (ic=/cpc=) or a txt= full-text query before concluding an applicant is inactive.
+- Counts: OPS returns one publication per patent family (DOCDB simple family), so totalCount counts families, not publications. Each result carries its familyId. A pn= filter chooses which office's member represents the family: ... AND pn=EP counts families with a matching EP publication. count_only and a full retrieval of the same query can differ by a few records.
 
 Use this as the entry point when looking for patents by topic, applicant, inventor, or classification. Do NOT use this for retrieving details of a specific known patent number — use get_patent_details instead.
 
@@ -31,18 +31,18 @@ Recommended workflow for large result sets:
 
 CQL field codes:
   ti (title), ab (abstract), ta (title+abstract),
-  claims (claims text), desc (description text), ftxt (full text = claims+description), extftxt (full text+title+abstract),
-  txt (title+abstract+inventor+applicant — NOT full text),
+  txt (all text: title, abstract, applicant and inventor names, and claims and description where OPS holds full text, e.g. EP, WO, US),
   cl (IPC+CPC classification combined), in (inventor), pa (applicant/assignee),
   pn (publication number), pd (publication date, YYYYMMDD or YYYY),
   ic/ipc (IPC classification), cpc (CPC classification),
   ct (cited by — patents that cite a given number, e.g. ct="EP1000000").
 
-Operators: AND, OR, NOT (must be uppercase). Wildcards: * (right truncation only, on ta/ti/ab/pa/in fields only).
+Operators: AND, OR, NOT (must be uppercase). Wildcards: * (right truncation only, on ta/ti/ab/txt/pa/in fields).
+Proximity: txt=kinase prox/distance<=10 txt=inhibitor (within 10 words). Each side must be one term or phrase: (txt=a OR txt=b) prox/distance<=10 txt=c silently returns too few results. Write it as (txt=a prox/distance<=10 txt=c) OR (txt=b prox/distance<=10 txt=c).
 Phrases use double quotes: ti="gene therapy".
 Applicant name variants: use wildcards — pa="ERASCA*" matches "ERASCA INC [US]", "ERASCA, INC.", etc.
 Date ranges: pd>=20230101 (or use published_after / published_before parameters).
-IMPORTANT: Full-text fields (claims, desc, ftxt, extftxt) are unreliable for phrase searches and do NOT support wildcards. Use ta= for CQL filtering, then search_in_patent_text for keyword analysis within specific patents.
+Full-text search: txt= is the only index that reaches claims and description text. OPS rejects claims=, desc=, ftxt= and extftxt= as invalid index names. txt= recalls far more than ta= but is noisy, because descriptions mention terms in passing; a term in txt= is not evidence of what a patent claims. Use ta= for precise filtering and search_in_patent_text to check how a specific patent uses a term.
 
 Example queries:
   ta="checkpoint inhibitor" AND pa="Merck" AND pd>=2023
@@ -115,7 +115,7 @@ Example queries:
         }
         return jsonResult({
           totalCount,
-          totalCountNote: "totalCount counts every publication (WO+EP+US+JP variants of one invention, and A/B stages). Retrieval deduplicates, so fetched results are fewer.",
+          totalCountNote: "totalCount counts patent families: OPS returns one publication per family.",
           ...(note && { note }),
         });
       }
@@ -139,13 +139,12 @@ Example queries:
         if (parsed.results.length < requestedWindow && parsed.results.length < parsed.totalCount) {
           steeringNote +=
             `\n\nNote: Returned ${parsed.results.length} results for window ${range_start}–${range_end} ` +
-            `(totalCount=${parsed.totalCount}). EPO OPS totalCount includes all family/jurisdiction variants ` +
-            `(e.g. WO + EP + US + JP for the same invention), but search results are partially deduplicated. ` +
-            `This is normal — the retrievable count is typically lower than totalCount.`;
+            `(totalCount=${parsed.totalCount}). OPS returned fewer families than it reported; ` +
+            `do not treat the gap as duplicates. Retry the window or narrow the query.`;
         }
         if (parsed.totalCount > range_end) {
           steeringNote +=
-            `\n\nShowing results ${range_start}–${Math.min(range_end, range_start + parsed.results.length - 1)} of ${parsed.totalCount} (totalCount includes family variants). ` +
+            `\n\nShowing results ${range_start}–${Math.min(range_end, range_start + parsed.results.length - 1)} of ${parsed.totalCount} families. ` +
             `To see more, call again with range_start=${range_end + 1}. ` +
             `Use auto_paginate=true to fetch all results automatically. ` +
             `To narrow results, add more specific terms or date filters.`;
@@ -167,9 +166,6 @@ Example queries:
           totalCount: parsed.totalCount,
           returnedCount: parsed.results.length,
         };
-        if (parsed.results.length < parsed.totalCount) {
-          response.note = "totalCount includes all family/jurisdiction variants; returnedCount reflects deduplicated results in this window.";
-        }
         if (detail_level === "summary") {
           if (parsed.results.length < parsed.totalCount) {
             // A 25-of-867 window was published as an applicant ranking twice;
@@ -235,9 +231,12 @@ Example queries:
           }
           const page = parseSearchResults(raw);
           pageTotal = page.totalCount;
+          // One publication per family per query, but a family recurs in each
+          // year-by-year query in which one of its members was published.
           for (const r of page.results) {
-            if (!seen.has(r.publicationNumber)) {
-              seen.add(r.publicationNumber);
+            const key = r.familyId ?? r.publicationNumber;
+            if (!seen.has(key)) {
+              seen.add(key);
               collector.push(r);
             }
           }
@@ -258,13 +257,13 @@ Example queries:
         // Simple case: single paginated sweep
         const { error } = await paginateInto(cql, allResults, seen, max_results);
         if (error) paginationErrors.push(error);
-        note = `Auto-paginated: fetched ${allResults.length} unique results (totalCount=${grandTotal} includes family/jurisdiction variants).`;
+        note = `Auto-paginated: fetched ${allResults.length} of ${grandTotal} families.`;
         if (error) {
           note += ` WARNING: ${error}. Returning partial results.`;
         } else if (allResults.length < grandTotal && allResults.length >= max_results) {
           note += ` Stopped at max_results=${max_results}; increase max_results to retrieve more.`;
         } else if (allResults.length < grandTotal) {
-          note += ` Fewer unique publications were retrieved than OPS reported. Coverage is incomplete or unverified; do not attribute the gap solely to family deduplication.`;
+          note += ` Fewer families were retrieved than OPS reported. Coverage is incomplete or unverified.`;
         }
       } else {
         // Year-decomposition: split query by calendar year to bypass the 2000-result cap
@@ -298,13 +297,13 @@ Example queries:
           if (yearTotal > 0) {
             yearCoverage.push(
               yearTotal > 2000
-                ? `${year}: ${fetched} fetched of ${yearTotal} (year exceeded OPS 2000 limit — narrow query or split by quarter for full coverage)`
-                : `${year}: ${fetched} of ${yearTotal}`
+                ? `${year}: ${fetched} new families of ${yearTotal} (year exceeded OPS 2000 limit — narrow query or split by quarter for full coverage)`
+                : `${year}: ${fetched} new families of ${yearTotal}`
             );
           }
         }
         note =
-          `Auto-paginated with year decomposition: fetched ${allResults.length} unique results (totalCount=${grandTotal} includes family variants).\n` +
+          `Auto-paginated with year decomposition: fetched ${allResults.length} of ${grandTotal} families, each counted once in the earliest year with a matching publication.\n` +
           `Year breakdown: ${yearCoverage.join(", ")}.`;
         if (yearError) {
           note += ` WARNING: Pagination stopped early due to API errors (rate limiting or timeout). Returning partial results — retry later for the full set.`;
@@ -338,13 +337,9 @@ Example queries:
           partial: true,
           paginationErrors,
         }),
-        ...(allResults.length < grandTotal && {
-          totalCountNote: "totalCount includes all family/jurisdiction variants (e.g. WO+EP+US+JP for the same invention). fetchedCount reflects unique deduplicated results.",
-        }),
       };
       // Always include landscape stats for auto_paginate
       const landscape = computeLandscapeStats(allResults, grandTotal);
-      response.estimatedFamilies = landscape.estimatedFamilies;
       response.analyzedCount = landscape.analyzedCount;
       response.topApplicants = landscape.topApplicants;
       response.yearDistribution = landscape.yearDistribution;
