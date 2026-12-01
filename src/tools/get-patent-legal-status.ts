@@ -17,6 +17,18 @@ export function registerNumber(documentNumber: string): string | null {
   return m ? `EP${m[1]}` : null;
 }
 
+/** Once legal events are ready, wait at most this long for the Register so it never slows the tool much. */
+const REGISTER_EXTRA_WAIT_MS = 10_000;
+
+function withRegisterDeadline(p: Promise<RegisterResult>, epNumber: string): Promise<RegisterResult> {
+  let timer: ReturnType<typeof setTimeout>;
+  const timeout = new Promise<RegisterResult>((resolve) => {
+    timer = setTimeout(() => resolve({ lookedUp: epNumber, documentsNote: DOCUMENTS_NOTE,
+      unavailable: "EP Register lookup timed out; retry for prosecution data." }), REGISTER_EXTRA_WAIT_MS);
+  });
+  return Promise.race([p, timeout]).finally(() => clearTimeout(timer));
+}
+
 type RegisterResult =
   | (RegisterData & { lookedUp: string; documentsNote: string })
   | { lookedUp: string; unavailable: string; documentsNote: string };
@@ -62,7 +74,7 @@ Returns a statusSummary object with:
 Plus the full list of raw legal events. Each event now includes refCountryCode (contracting state), effectiveDate, freeText, and yearOfFeePayment when available from the OPS data.
 
 For EP numbers, a register object adds EP Register data (OPS register service):
-- currentStatus: the EPO Register's own status line, e.g. "No opposition filed within time limit", "Patent revoked", "The application is deemed to be withdrawn". Prefer it over the summary flags for the present EP status.
+- currentStatus: the EPO Register's procedural status of the EP application/patent, e.g. "No opposition filed within time limit", "Patent revoked", "The application is deemed to be withdrawn". It describes the stage of the EPO procedure, not whether the patent is in force in a given country: after grant, rights are national — use lapsedStates/activeStates and the legal events for that.
 - prosecution: examination, opposition and appeal steps in date order, with dates such as dispatch and reply, e.g. each communication from the examining division (EXRE), oral proceedings (ORAL), intention to grant (IGRA), its disapproval (IGRE), opposition observations (OBSO), rejection of opposition (REJO)
 - examinationCommunications: number of examining-division communications before grant or withdrawal
 The legal events record only the first examination report; the register lists every round and the applicant's reply dates.
@@ -178,7 +190,7 @@ For non-EP numbers no register lookup is made; pass the EP family member (see ge
         statusSummary,
         totalEvents: events.length,
         filteredEvents: filteredEvents.length,
-        ...(registerPromise && { register: await registerPromise }),
+        ...(registerPromise && { register: await withRegisterDeadline(registerPromise, epNumber!) }),
         legalEvents: filteredEvents,
       }, { grounding: true });
     } catch (e) {
