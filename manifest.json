@@ -25,7 +25,8 @@
       ],
       "env": {
         "PATENT_CONSUMER_KEY": "${user_config.PATENT_CONSUMER_KEY}",
-        "PATENT_CONSUMER_SECRET_KEY": "${user_config.PATENT_CONSUMER_SECRET_KEY}"
+        "PATENT_CONSUMER_SECRET_KEY": "${user_config.PATENT_CONSUMER_SECRET_KEY}",
+        "SERPAPI_API_KEY": "${user_config.SERPAPI_API_KEY}"
       }
     }
   },
@@ -43,8 +44,17 @@
       "description": "Your Consumer Secret from the EPO Open Patent Services developer portal (developers.epo.org). Required to authenticate API requests.",
       "required": true,
       "sensitive": true
+    },
+    "SERPAPI_API_KEY": {
+      "type": "string",
+      "title": "SerpApi API Key (optional)",
+      "description": "Adds the search_google_patents tool for relevance-ranked natural-language search. Leave empty to use EPO OPS only.",
+      "default": "",
+      "required": false,
+      "sensitive": true
     }
   },
+  "tools_generated": true,
   "tools": [
     {
       "name": "search_patents",

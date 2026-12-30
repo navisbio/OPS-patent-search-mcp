@@ -5,7 +5,8 @@
       "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/start-plugin.cjs"],
       "env": {
         "PATENT_CONSUMER_KEY": "${PATENT_CONSUMER_KEY}",
-        "PATENT_CONSUMER_SECRET_KEY": "${PATENT_CONSUMER_SECRET_KEY}"
+        "PATENT_CONSUMER_SECRET_KEY": "${PATENT_CONSUMER_SECRET_KEY}",
+        "SERPAPI_API_KEY": "${SERPAPI_API_KEY:-}"
       }
     }
   }

@@ -27,7 +27,7 @@ This is an MCP server published as `ops-patent-search` on npm. Core modules live
 
 **[src/index.ts](src/index.ts)** — MCP server wiring. Creates the server with `@modelcontextprotocol/sdk` and imports the 9 tool registrations from `src/tools/` (parameter schemas via `zod` in `src/tools/params.ts`). Runs on stdio transport. Tool descriptions contain the LLM-facing instructions for when/how to use each tool.
 
-Tools: `search_patents`, `get_patent_details`, `get_patent_claims`, `get_patent_description`, `search_in_patent_text`, `search_and_filter_fulltext`, `get_patent_family`, `get_patent_legal_status`, `get_patent_citations`.
+Tools: `search_patents`, `get_patent_details`, `get_patent_claims`, `get_patent_description`, `search_in_patent_text`, `search_and_filter_fulltext`, `get_patent_family`, `get_patent_legal_status`, `get_patent_citations`. With `SERPAPI_API_KEY` set, `search_google_patents` ([src/serpapi.ts](src/serpapi.ts)) is registered as a tenth.
 
 ## Key design constraints
 

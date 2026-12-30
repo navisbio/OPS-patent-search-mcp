@@ -66,6 +66,10 @@ Construct 2-4 CQL queries of decreasing specificity:
 - Applicant search: use wildcards (`pa="ROCHE*"` catches Roche, Roche Holding, etc.)
 - Date filtering: use `published_after`/`published_before` parameters, not CQL `pd=`
 
+### Relevance-ranked starting points (optional)
+
+OPS returns results newest first. If the `search_google_patents` tool is available, also run it once with a one- or two-sentence description of the invention. Take terminology for the CQL queries from its top hits, and look up each candidate with the OPS tools using its `documentNumber`. It sends the description to a third-party service, so ask the user first if the invention may be confidential.
+
 ## Step 3: Size the Landscape
 
 Add one query on a different axis from the keyword queries: a classification query (`ic=`/`cpc=` for the field) or an applicant query for the known players. A landscape built from a single `ta=` axis has no way to show what it missed.

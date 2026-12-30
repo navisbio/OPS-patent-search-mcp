@@ -22,15 +22,15 @@ for (const lifecycle of ['preinstall', 'install', 'postinstall', 'prepare']) {
 const expected = manifest.tools.map(t => t.name).sort();
 assert.equal(expected.length, 9);
 
-async function inspect(entry, extraEnv = {}) {
+async function inspect(entry, extraEnv = {}, tools = expected) {
   const client = new Client({ name: 'release-check', version: '1.0.0' });
   try {
     await client.connect(new StdioClientTransport({ command: process.execPath, args: [entry],
-      env: { ...process.env, PATENT_CONSUMER_KEY: 'release-check', PATENT_CONSUMER_SECRET_KEY: 'release-check', ...extraEnv },
+      env: { ...process.env, PATENT_CONSUMER_KEY: 'release-check', PATENT_CONSUMER_SECRET_KEY: 'release-check', SERPAPI_API_KEY: '', ...extraEnv },
       stderr: 'pipe',
     }));
     assert.equal(client.getServerVersion().version, pkg.version);
-    assert.deepEqual((await client.listTools()).tools.map(t => t.name).sort(), expected);
+    assert.deepEqual((await client.listTools()).tools.map(t => t.name).sort(), tools);
     for (const [name, args] of [
       ['search_in_patent_text', { document_number: 'EP1000001', search_terms: [''] }],
       ['search_and_filter_fulltext', { query: 'ta="test"', filter_terms: [' '] }],
@@ -40,7 +40,11 @@ async function inspect(entry, extraEnv = {}) {
   } finally { await client.close(); }
 }
 
-for (const entry of ['dist/index.js', 'server/bundle.cjs', 'scripts/start-plugin.cjs']) await inspect(join(root, entry));
+for (const entry of ['dist/index.js', 'server/bundle.cjs', 'scripts/start-plugin.cjs']) {
+  await inspect(join(root, entry));
+  // The optional key adds one tool; without it the server offers the manifest's nine.
+  await inspect(join(root, entry), { SERPAPI_API_KEY: 'release-check' }, [...expected, 'search_google_patents'].sort());
+}
 
 const temp = mkdtempSync(join(tmpdir(), 'ops-release-check-'));
 try {
