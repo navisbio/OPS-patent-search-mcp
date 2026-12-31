@@ -18,6 +18,7 @@ import { registerSearchAndFilterFulltext } from "./tools/search-and-filter.js";
 import { registerGetPatentFamily } from "./tools/get-patent-family.js";
 import { registerGetPatentLegalStatus } from "./tools/get-patent-legal-status.js";
 import { registerGetPatentCitations } from "./tools/get-patent-citations.js";
+import { registerSearchGooglePatents } from "./tools/search-google-patents.js";
 
 const VERSION: string = require("../package.json").version;
 
@@ -47,6 +48,10 @@ registerSearchAndFilterFulltext(server, client);
 registerGetPatentFamily(server, client);
 registerGetPatentLegalStatus(server, client);
 registerGetPatentCitations(server, client);
+
+// Optional: without a key the tool is not offered and only EPO OPS is contacted.
+const SERPAPI_API_KEY = process.env.SERPAPI_API_KEY?.trim();
+if (SERPAPI_API_KEY) registerSearchGooglePatents(server, SERPAPI_API_KEY);
 
 async function main() {
   const transport = new StdioServerTransport();

@@ -19,6 +19,7 @@ For exhaustive patent landscape analysis, systematic FTO assessments, or large-s
 | `get_patent_family` | INPADOC patent family members across jurisdictions. |
 | `get_patent_legal_status` | Grant, opposition, lapse and withdrawal events, with a qualified status summary. Verify current rights with the relevant register. |
 | `get_patent_citations` | Backward citations (prior art) split into patent and non-patent literature. |
+| `search_google_patents` (optional) | Natural-language search ranked by relevance, for finding prior art starting points. Available when `SERPAPI_API_KEY` is set. |
 
 ## Setup
 
@@ -59,6 +60,12 @@ The plugin includes the workflow skills below. Its launcher uses a local build w
   }
 }
 ```
+
+### Optional: relevance-ranked search
+
+EPO OPS returns search results newest first and has no relevance ranking. Set `SERPAPI_API_KEY` next to the EPO credentials (or fill in the optional field of the Claude Desktop bundle) to add `search_google_patents`, which searches Google Patents through [SerpApi](https://serpapi.com/google-patents-api) from a plain-text description. Its results carry a `documentNumber` for the OPS tools, so hits can be verified against EPO data. Each call uses one search from your SerpApi quota.
+
+Without the key the tool is not registered and nothing else changes.
 
 ## CQL query syntax
 
@@ -212,7 +219,7 @@ Installation on a fresh machine must not depend on this repository's local build
 
 ## Privacy
 
-This server communicates only with the EPO OPS API (`ops.epo.org`) using your credentials.
+This server communicates only with the EPO OPS API (`ops.epo.org`) using your credentials. If you set `SERPAPI_API_KEY`, `search_google_patents` also sends its query and filters to SerpApi (`serpapi.com`). Consider this before describing an unpublished invention.
 
 ## License
 
